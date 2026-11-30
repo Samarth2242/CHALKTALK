@@ -5,7 +5,7 @@ import { GoogleGenAI } from '@google/genai';
 import { routeWithDecisionModel } from './services/decisionRouter';
 import { explainWithGeminiFlash } from './services/geminiFlashTutor';
 import { exploreYouTubeChapters, ingestYouTubeVideo } from './services/youtubeService';
-import { buildLiveSetupFrame } from './services/geminiLiveProxy';
+import { buildLiveSetupFrame } from './services/liveSetup';
 
 export function createApp() {
   const app = express();
