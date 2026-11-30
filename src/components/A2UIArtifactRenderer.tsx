@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import type { A2UISurfaceData, ArtifactControlState } from '../types';
 import { IndexBadge } from './EditorialIllustrations';
+import { MathText } from './MathText';
 
 const ArtifactControlContext = createContext<ArtifactControlState | undefined>(undefined);
 
@@ -61,10 +62,14 @@ const CalloutCardComponent: React.FC<A2UIComponentProps<any>> = ({ node }) => {
       )}
       {props.heading && (
         <h4 className="font-display text-sm font-bold text-[#0D1520] mb-1">
-          {props.heading}
+          <MathText text={props.heading} />
         </h4>
       )}
-      {props.body && <p className="text-[13px] leading-relaxed text-[#0D1520]">{props.body}</p>}
+      {props.body && (
+        <p className="text-[13px] leading-relaxed text-[#0D1520]">
+          <MathText text={props.body} />
+        </p>
+      )}
     </div>
   );
 };
@@ -159,7 +164,7 @@ const AnimatedSvgDiagramComponent: React.FC<A2UIComponentProps<any>> = ({ node, 
           </div>
           {(control?.caption || currentState?.caption) && (
             <p className="text-xs leading-relaxed text-[#0D1520] bg-[#F7F7F5] border border-[#C9D3E0] rounded-lg px-3 py-2">
-              {control?.caption || currentState?.caption}
+              <MathText text={control?.caption || currentState?.caption || ''} />
             </p>
           )}
         </div>
@@ -232,22 +237,24 @@ const InteractiveStepperComponent: React.FC<A2UIComponentProps<any>> = ({ node, 
         <div className="flex items-center gap-2.5">
           <IndexBadge num={String(idx + 1).padStart(2, '0')} />
           <h4 className="font-display text-[15px] font-bold text-[#0D1520] leading-snug">
-            {current.title}
+            <MathText text={current.title} />
           </h4>
         </div>
 
-        <p className="text-[13.5px] leading-relaxed text-[#1E293B]">{current.summary}</p>
+        <p className="text-[13.5px] leading-relaxed text-[#1E293B]">
+          <MathText text={current.summary} />
+        </p>
 
         {current.formula && (
-          <div className="px-3.5 py-2 rounded-lg bg-[#0D1520] text-[#FFFFFF] font-mono text-xs overflow-x-auto">
-            {current.formula}
+          <div className="px-3.5 py-2.5 rounded-lg bg-[#0D1520] text-[#FFFFFF] text-sm overflow-x-auto">
+            <MathText text={current.formula} formulaBlock />
           </div>
         )}
 
         {current.visualHint && (
           <div className="flex items-start gap-2 pt-2 border-t border-[#E2E8F0] text-xs text-[#334155]">
             <Sparkles className="w-3.5 h-3.5 text-[#FF5D22] shrink-0 mt-0.5" />
-            <span>{current.visualHint}</span>
+            <MathText text={current.visualHint} />
           </div>
         )}
       </div>
@@ -404,9 +411,11 @@ const ConceptNodeGraphComponent: React.FC<A2UIComponentProps<any>> = ({ node, su
             </span>
           </div>
           <h4 className="font-display text-sm font-bold text-[#0D1520] mb-1">
-            {selected.label}
+            <MathText text={selected.label} />
           </h4>
-          <p className="text-[13px] leading-relaxed text-[#1E293B]">{selected.detail}</p>
+          <p className="text-[13px] leading-relaxed text-[#1E293B]">
+            <MathText text={selected.detail} />
+          </p>
         </div>
       )}
     </div>
@@ -547,8 +556,8 @@ const FormulaLabComponent: React.FC<A2UIComponentProps<any>> = ({ node, surfaceI
       </div>
 
       {props.formulaDisplay && (
-        <div className="px-3.5 py-2 rounded-lg bg-[#0D1520] text-[#FFFFFF] font-mono text-xs text-center">
-          {props.formulaDisplay}
+        <div className="px-3.5 py-2.5 rounded-lg bg-[#0D1520] text-[#FFFFFF] text-sm text-center overflow-x-auto">
+          <MathText text={props.formulaDisplay} formulaBlock />
         </div>
       )}
 
@@ -656,7 +665,9 @@ const FormulaLabComponent: React.FC<A2UIComponentProps<any>> = ({ node, surfaceI
       </div>
 
       {props.expressionHint && (
-        <p className="text-xs text-[#334155] leading-relaxed">{props.expressionHint}</p>
+        <p className="text-xs text-[#334155] leading-relaxed">
+          <MathText text={props.expressionHint} />
+        </p>
       )}
     </div>
   );
@@ -690,12 +701,12 @@ const QuizCardComponent: React.FC<A2UIComponentProps<any>> = ({ node, surfaceId 
       </div>
 
       <p className="font-display text-[15px] font-semibold text-[#0D1520] leading-snug">
-        {props.question}
+        <MathText text={props.question} />
       </p>
 
       {showHint && props.hint && (
         <div className="p-3 rounded-lg bg-[#FEF3C7]/60 border border-[#D97706] text-xs text-[#0D1520]">
-          <strong>Hint:</strong> {props.hint}
+          <strong>Hint:</strong> <MathText text={props.hint} />
         </div>
       )}
 
@@ -728,7 +739,9 @@ const QuizCardComponent: React.FC<A2UIComponentProps<any>> = ({ node, surfaceId 
                 <span className="w-6 h-6 rounded-full bg-white border border-[#0D1520] font-mono text-[11px] font-bold text-[#0D1520] flex items-center justify-center shrink-0">
                   {letters[idx] || idx + 1}
                 </span>
-                <span>{opt.text}</span>
+                <span>
+                  <MathText text={opt.text} />
+                </span>
               </div>
               {picked && correct && <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />}
             </button>
@@ -745,7 +758,7 @@ const QuizCardComponent: React.FC<A2UIComponentProps<any>> = ({ node, surfaceId 
           <strong className="font-mono uppercase text-[10px] mr-1.5">
             {isCorrect ? 'Correct:' : 'Why:'}
           </strong>
-          {props.explanation}
+          <MathText text={props.explanation} />
         </div>
       )}
     </div>
@@ -773,10 +786,12 @@ const ComparisonTableComponent: React.FC<A2UIComponentProps<any>> = ({ node }) =
         <tbody>
           {rows.map((r, ri) => (
             <tr key={ri} className="border-b border-[#E2E8F0] last:border-b-0">
-              <td className="p-3 font-bold text-[#0D1520] bg-[#F7F7F5]">{r.aspect}</td>
+              <td className="p-3 font-bold text-[#0D1520] bg-[#F7F7F5]">
+                <MathText text={r.aspect} />
+              </td>
               {(r.values || []).map((v, vi) => (
                 <td key={vi} className="p-3 text-[#1E293B] leading-relaxed">
-                  {v}
+                  <MathText text={v} />
                 </td>
               ))}
             </tr>
@@ -977,9 +992,13 @@ export const A2UIArtifactRenderer: React.FC<{
               )}
             </div>
             <h3 className="font-display text-sm sm:text-base font-bold uppercase tracking-tight text-[#0D1520]">
-              {surface.title}
+              <MathText text={surface.title} />
             </h3>
-            {surface.subtitle && <p className="text-xs text-[#334155] mt-0.5 leading-relaxed">{surface.subtitle}</p>}
+            {surface.subtitle && (
+              <p className="text-xs text-[#334155] mt-0.5 leading-relaxed">
+                <MathText text={surface.subtitle} />
+              </p>
+            )}
           </div>
           {(onDelete || onDismiss) && (
             <button

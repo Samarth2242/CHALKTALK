@@ -34,6 +34,7 @@ import type {
 } from './types';
 import { InteractiveCanvas, type InteractiveCanvasHandle } from './components/InteractiveCanvas';
 import { A2UIArtifactRenderer } from './components/A2UIArtifactRenderer';
+import { MathText } from './components/MathText';
 import { SettingsModal } from './components/SettingsModal';
 import { IndexBadge } from './components/EditorialIllustrations';
 import { GeminiLiveClient } from './services/liveAudioClient';
@@ -1985,7 +1986,9 @@ export default function App() {
                       </span>
                     </div>
 
-                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-[#0D1520]">{m.text}</p>
+                    <p className="text-[13px] leading-relaxed whitespace-pre-wrap text-[#0D1520]">
+                      <MathText text={m.text} />
+                    </p>
 
                     {m.surfaceId && surfaces.some((s) => s.surfaceId === m.surfaceId) && (
                       <button
