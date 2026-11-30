@@ -281,6 +281,122 @@ export const InteractiveCanvas = React.forwardRef<InteractiveCanvasHandle, Inter
       [clampViewport]
     );
 
+    const stageInteractRef = useRef({
+      activeTool,
+      hasElements: false,
+      zoomBy,
+      clampViewport,
+    });
+    stageInteractRef.current = {
+      activeTool,
+      hasElements: annotations.length > 0 || hasCanvasArtifacts,
+      zoomBy,
+      clampViewport,
+    };
+
+    // Attach non-passive native listeners so trackpad/touch pinching inside the canvas
+    // zooms ONLY the canvas area and never triggers whole-browser page zoom.
+    useEffect(() => {
+      if (document.kind === 'youtube') return;
+      const el = stageRef.current;
+      if (!el) return;
+
+      const onNativeWheel = (e: WheelEvent) => {
+        const { activeTool: tool, hasElements, zoomBy: zoomFn, clampViewport: clampFn } = stageInteractRef.current;
+        if (e.ctrlKey || e.metaKey || tool === 'hand') {
+          e.preventDefault();
+          e.stopPropagation();
+          const delta =
+            e.ctrlKey || e.metaKey
+              ? Math.max(-0.22, Math.min(0.22, -e.deltaY * 0.005))
+              : e.deltaY < 0
+              ? 0.14
+              : -0.14;
+          if (delta !== 0) zoomFn(delta);
+        } else if (viewportRef.current.zoom > 1 || Math.abs(e.deltaX) > 2 || hasElements) {
+          e.preventDefault();
+          setViewport((prev) => clampFn(prev.panX - e.deltaX, prev.panY - e.deltaY, prev.zoom));
+        }
+      };
+
+      const onNativeTouchStart = (e: TouchEvent) => {
+        if (e.touches.length === 2) {
+          e.preventDefault();
+          e.stopPropagation();
+          const [t1, t2] = [e.touches[0], e.touches[1]];
+          setDraftAnnotation(null);
+          setIsPanning(false);
+          pinchRef.current = {
+            dist: Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)),
+            midX: (t1.clientX + t2.clientX) / 2,
+            midY: (t1.clientY + t2.clientY) / 2,
+            zoom: viewportRef.current.zoom,
+            panX: viewportRef.current.panX,
+            panY: viewportRef.current.panY,
+          };
+        }
+      };
+
+      const onNativeTouchMove = (e: TouchEvent) => {
+        if (e.touches.length === 2 && pinchRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          const [t1, t2] = [e.touches[0], e.touches[1]];
+          const dist = Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
+          const midX = (t1.clientX + t2.clientX) / 2;
+          const midY = (t1.clientY + t2.clientY) / 2;
+          const nextZoom = Math.min(
+            3,
+            Math.max(0.45, Number((pinchRef.current.zoom * (dist / pinchRef.current.dist)).toFixed(2)))
+          );
+          const nextPanX = pinchRef.current.panX + (midX - pinchRef.current.midX);
+          const nextPanY = pinchRef.current.panY + (midY - pinchRef.current.midY);
+          setViewport(stageInteractRef.current.clampViewport(nextPanX, nextPanY, nextZoom));
+        }
+      };
+
+      const onNativeTouchEnd = (e: TouchEvent) => {
+        if (e.touches.length < 2) {
+          pinchRef.current = null;
+        }
+      };
+
+      let gestureBaseZoom = 1;
+      const onGestureStart = (e: Event) => {
+        e.preventDefault();
+        gestureBaseZoom = viewportRef.current.zoom;
+      };
+      const onGestureChange = (e: any) => {
+        e.preventDefault();
+        const scale = typeof e?.scale === 'number' ? e.scale : 1;
+        const nextZoom = Math.min(3, Math.max(0.45, Number((gestureBaseZoom * scale).toFixed(2))));
+        setViewport((prev) => stageInteractRef.current.clampViewport(prev.panX, prev.panY, nextZoom));
+      };
+      const onGestureEnd = (e: Event) => {
+        e.preventDefault();
+      };
+
+      el.addEventListener('wheel', onNativeWheel, { passive: false });
+      el.addEventListener('touchstart', onNativeTouchStart, { passive: false });
+      el.addEventListener('touchmove', onNativeTouchMove, { passive: false });
+      el.addEventListener('touchend', onNativeTouchEnd);
+      el.addEventListener('touchcancel', onNativeTouchEnd);
+      el.addEventListener('gesturestart', onGestureStart, { passive: false });
+      el.addEventListener('gesturechange', onGestureChange, { passive: false });
+      el.addEventListener('gestureend', onGestureEnd, { passive: false });
+
+      return () => {
+        el.removeEventListener('wheel', onNativeWheel);
+        el.removeEventListener('touchstart', onNativeTouchStart);
+        el.removeEventListener('touchmove', onNativeTouchMove);
+        el.removeEventListener('touchend', onNativeTouchEnd);
+        el.removeEventListener('touchcancel', onNativeTouchEnd);
+        el.removeEventListener('gesturestart', onGestureStart);
+        el.removeEventListener('gesturechange', onGestureChange);
+        el.removeEventListener('gestureend', onGestureEnd);
+      };
+    }, [document.id, document.kind]);
+
     useEffect(() => {
       if (youtubeSeekRequest) {
         setYtSeekSeconds(youtubeSeekRequest.seconds);
@@ -1412,59 +1528,7 @@ export const InteractiveCanvas = React.forwardRef<InteractiveCanvasHandle, Inter
         ) : (
           <div
             ref={stageRef}
-            onWheel={(e) => {
-              if (e.ctrlKey || e.metaKey || activeTool === 'hand') {
-                e.preventDefault();
-                const delta =
-                  e.ctrlKey || e.metaKey
-                    ? Math.max(-0.22, Math.min(0.22, -e.deltaY * 0.005))
-                    : e.deltaY < 0
-                    ? 0.14
-                    : -0.14;
-                if (delta !== 0) zoomBy(delta);
-              } else if (viewport.zoom > 1 || Math.abs(e.deltaX) > 2 || annotations.length > 0 || hasCanvasArtifacts) {
-                setViewport((prev) => clampViewport(prev.panX - e.deltaX, prev.panY - e.deltaY, prev.zoom));
-              }
-            }}
-            onTouchStart={(e) => {
-              if (e.touches.length === 2) {
-                const [t1, t2] = [e.touches[0], e.touches[1]];
-                setDraftAnnotation(null);
-                setIsPanning(false);
-                pinchRef.current = {
-                  dist: Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY)),
-                  midX: (t1.clientX + t2.clientX) / 2,
-                  midY: (t1.clientY + t2.clientY) / 2,
-                  zoom: viewportRef.current.zoom,
-                  panX: viewportRef.current.panX,
-                  panY: viewportRef.current.panY,
-                };
-              }
-            }}
-            onTouchMove={(e) => {
-              if (e.touches.length === 2 && pinchRef.current) {
-                const [t1, t2] = [e.touches[0], e.touches[1]];
-                const dist = Math.max(1, Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY));
-                const midX = (t1.clientX + t2.clientX) / 2;
-                const midY = (t1.clientY + t2.clientY) / 2;
-                const nextZoom = Math.min(
-                  3,
-                  Math.max(0.45, Number((pinchRef.current.zoom * (dist / pinchRef.current.dist)).toFixed(2)))
-                );
-                const nextPanX = pinchRef.current.panX + (midX - pinchRef.current.midX);
-                const nextPanY = pinchRef.current.panY + (midY - pinchRef.current.midY);
-                setViewport(clampViewport(nextPanX, nextPanY, nextZoom));
-              }
-            }}
-            onTouchEnd={(e) => {
-              if (e.touches.length < 2) {
-                pinchRef.current = null;
-              }
-            }}
-            onTouchCancel={() => {
-              pinchRef.current = null;
-            }}
-            className="relative flex-1 min-h-0 overflow-hidden select-none touch-none bg-[#F7F7F5]"
+            className="relative flex-1 min-h-0 overflow-hidden select-none touch-none overscroll-none bg-[#F7F7F5]"
           >
             {/* Full-viewport base document & infinite grid canvas (never slides off screen) */}
             <canvas ref={baseCanvasRef} className="absolute inset-0 w-full h-full pointer-events-none" />
