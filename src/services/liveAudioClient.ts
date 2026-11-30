@@ -51,6 +51,8 @@ function downsampleTo16k(input: Float32Array, inputSampleRate: number): Int16Arr
 
 export class GeminiLiveClient {
   private ws: WebSocket | null = null;
+  private mode: 'proxy' | 'direct' = 'proxy';
+  private isDisconnecting = false;
   private micStream: MediaStream | null = null;
   private inputCtx: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
@@ -85,6 +87,7 @@ export class GeminiLiveClient {
     youtubeUrl?: string;
   }) {
     this.disconnect();
+    this.isDisconnecting = false;
     this.events.onStatus('connecting');
 
     // Unlock output AudioContext synchronously inside user gesture
@@ -106,10 +109,50 @@ export class GeminiLiveClient {
       console.warn('Could not initialize output AudioContext:', err);
     }
 
+    // Detect serverless hosts (e.g. Vercel) where /ws/live upgrade is unavailable
+    let useProxy = true;
+    try {
+      const ctrl = new AbortController();
+      const t = window.setTimeout(() => ctrl.abort(), 1800);
+      const healthRes = await fetch('/api/health', { signal: ctrl.signal });
+      window.clearTimeout(t);
+      if (healthRes.ok) {
+        const health = await healthRes.json();
+        if (health && health.liveProxyAvailable === false) {
+          useProxy = false;
+        }
+      }
+    } catch {
+      // ignore probe errors; try proxy first with automatic direct fallback
+    }
+
+    if (this.isDisconnecting) return;
+
+    if (!useProxy) {
+      await this.connectDirect(options);
+      return;
+    }
+
+    this.mode = 'proxy';
+    let proxyReady = false;
+    let fellBackToDirect = false;
+
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const wsUrl = `${proto}//${window.location.host}/ws/live`;
     const ws = new WebSocket(wsUrl);
     this.ws = ws;
+
+    const tryDirectFallback = () => {
+      if (proxyReady || fellBackToDirect || this.isDisconnecting) return;
+      fellBackToDirect = true;
+      try {
+        ws.close();
+      } catch {
+        // ignore
+      }
+      if (this.ws === ws) this.ws = null;
+      void this.connectDirect(options);
+    };
 
     ws.onopen = () => {
       ws.send(
@@ -130,12 +173,14 @@ export class GeminiLiveClient {
     ws.onmessage = async (event) => {
       let msg: any;
       try {
-        msg = JSON.parse(event.data);
+        const rawText = typeof event.data === 'string' ? event.data : await (event.data as Blob).text();
+        msg = JSON.parse(rawText);
       } catch {
         return;
       }
 
       if (msg.type === 'ready') {
+        proxyReady = true;
         this.events.onStatus('connected', msg.model);
         await this.startMic();
         // Trigger a brief spoken greeting so the student immediately hears the teacher
@@ -167,13 +212,262 @@ export class GeminiLiveClient {
     };
 
     ws.onerror = () => {
+      if (!proxyReady && !this.isDisconnecting) {
+        tryDirectFallback();
+        return;
+      }
       this.events.onStatus('error', 'WebSocket connection error');
     };
 
     ws.onclose = () => {
+      if (!proxyReady && !fellBackToDirect && !this.isDisconnecting) {
+        tryDirectFallback();
+        return;
+      }
+      if (fellBackToDirect) return;
       this.stopMic();
       this.events.onStatus('disconnected');
     };
+  }
+
+  private async connectDirect(options: {
+    apiKey?: string;
+    model?: string;
+    documentTitle: string;
+    documentKind: string;
+    documentExcerpt?: string;
+    allDocumentsContext?: string;
+    uploadedImages?: Array<{ title: string; dataUrl: string }>;
+    youtubeUrl?: string;
+  }) {
+    this.mode = 'direct';
+    let tokenData: any;
+    try {
+      const res = await fetch('/api/live/token', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          apiKey: options.apiKey,
+          model: options.model,
+          documentTitle: options.documentTitle,
+          documentKind: options.documentKind,
+          documentExcerpt: options.documentExcerpt,
+          allDocumentsContext: options.allDocumentsContext,
+          youtubeUrl: options.youtubeUrl,
+        }),
+      });
+      tokenData = await res.json();
+      if (!res.ok) {
+        this.events.onStatus('error', tokenData?.message || 'Could not start live session token');
+        return;
+      }
+    } catch (err: any) {
+      this.events.onStatus('error', err?.message || 'Failed to contact /api/live/token');
+      return;
+    }
+
+    if (this.isDisconnecting) return;
+
+    const directUrl =
+      tokenData.directMode === 'ephemeralToken' && tokenData.token
+        ? `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContentConstrained?access_token=${encodeURIComponent(tokenData.token)}`
+        : options.apiKey
+        ? `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(options.apiKey)}`
+        : '';
+
+    if (!directUrl) {
+      this.events.onStatus('error', 'No Gemini AI Studio key or ephemeral token available for Live WebSocket.');
+      return;
+    }
+
+    let gotSetupComplete = false;
+    const ws = new WebSocket(directUrl);
+    this.ws = ws;
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify(tokenData.setupFrame));
+    };
+
+    ws.onmessage = async (event) => {
+      let data: any;
+      try {
+        const rawText = typeof event.data === 'string' ? event.data : await (event.data as Blob).text();
+        data = JSON.parse(rawText);
+      } catch {
+        return;
+      }
+
+      if (data.setupComplete) {
+        gotSetupComplete = true;
+        if (Array.isArray(options.uploadedImages) && options.uploadedImages.length > 0) {
+          const imgParts: Array<any> = [];
+          for (const img of options.uploadedImages.slice(0, 5)) {
+            const match = img?.dataUrl?.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+            if (match) {
+              imgParts.push({ text: `[Uploaded Image Source: "${img.title}"]` });
+              imgParts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+            }
+          }
+          if (imgParts.length > 0) {
+            ws.send(
+              JSON.stringify({
+                clientContent: {
+                  turns: [{ role: 'user', parts: imgParts }],
+                  turnComplete: false,
+                },
+              })
+            );
+          }
+        }
+        this.events.onStatus('connected', tokenData.model || options.model);
+        await this.startMic();
+        this.sendTextTurn(
+          'Hi! I just joined the live session. Greet me warmly in one short sentence and ask what we should focus on.'
+        );
+        return;
+      }
+
+      if (data.serverContent) {
+        const sc = data.serverContent;
+        if (sc.interrupted) {
+          this.isServerTurnActive = false;
+          this.stopPlayback();
+          this.scheduleFlushAutoWake();
+        }
+        if (sc.inputTranscription?.text) {
+          this.events.onTranscript('student', sc.inputTranscription.text);
+        }
+        if (sc.outputTranscription?.text) {
+          this.isServerTurnActive = true;
+          this.events.onTranscript('teacher', sc.outputTranscription.text);
+        }
+        if (sc.modelTurn?.parts) {
+          for (const part of sc.modelTurn.parts) {
+            if (part.inlineData?.data) {
+              this.isServerTurnActive = true;
+              this.playPcm24k(part.inlineData.data);
+            }
+          }
+        }
+        if (sc.turnComplete) {
+          this.isServerTurnActive = false;
+          this.scheduleFlushAutoWake();
+        }
+      }
+
+      if (data.toolCall?.functionCalls) {
+        const calls = data.toolCall.functionCalls;
+        this.events.onToolCall(calls);
+        const functionResponses = calls.map((call: any) => ({
+          id: call.id,
+          name: call.name,
+          response: {
+            result: { ok: true, status: 'rendered_for_student' },
+          },
+        }));
+        ws.send(
+          JSON.stringify({
+            toolResponse: { functionResponses },
+          })
+        );
+      }
+    };
+
+    ws.onerror = () => {
+      if (!this.isDisconnecting) {
+        this.events.onStatus('error', 'Direct Gemini Live WebSocket connection error');
+      }
+    };
+
+    ws.onclose = (ev) => {
+      this.stopMic();
+      if (!gotSetupComplete && !this.isDisconnecting) {
+        this.events.onStatus('error', ev.reason || `Live session closed (${ev.code})`);
+      } else {
+        this.events.onStatus('disconnected', ev.reason);
+      }
+    };
+  }
+
+  private sendOutbound(msg:
+    | { type: 'audio'; data: string }
+    | { type: 'audio_end' }
+    | { type: 'frame'; data: string }
+    | { type: 'text'; text: string }
+    | { type: 'context_update'; contextText?: string; images?: Array<{ title: string; dataUrl: string }> }
+  ) {
+    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
+    if (this.mode === 'proxy') {
+      this.ws.send(JSON.stringify(msg));
+      return;
+    }
+
+    if (msg.type === 'audio') {
+      this.ws.send(
+        JSON.stringify({
+          realtimeInput: {
+            audio: {
+              mimeType: 'audio/pcm;rate=16000',
+              data: msg.data,
+            },
+          },
+        })
+      );
+    } else if (msg.type === 'audio_end') {
+      this.ws.send(
+        JSON.stringify({
+          realtimeInput: {
+            audioStreamEnd: true,
+          },
+        })
+      );
+    } else if (msg.type === 'frame') {
+      this.ws.send(
+        JSON.stringify({
+          realtimeInput: {
+            video: {
+              mimeType: 'image/jpeg',
+              data: msg.data,
+            },
+          },
+        })
+      );
+    } else if (msg.type === 'text') {
+      this.ws.send(
+        JSON.stringify({
+          clientContent: {
+            turns: [{ role: 'user', parts: [{ text: msg.text }] }],
+            turnComplete: true,
+          },
+        })
+      );
+    } else if (msg.type === 'context_update') {
+      const parts: Array<any> = [];
+      if (msg.contextText) {
+        parts.push({
+          text: `[Updated Uploaded Documents Context]\n${String(msg.contextText).slice(0, 16000)}`,
+        });
+      }
+      if (Array.isArray(msg.images)) {
+        for (const img of msg.images.slice(0, 4)) {
+          const match = img?.dataUrl?.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+          if (match) {
+            parts.push({ text: `[Uploaded Image: "${img.title}"]` });
+            parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
+          }
+        }
+      }
+      if (parts.length > 0) {
+        this.ws.send(
+          JSON.stringify({
+            clientContent: {
+              turns: [{ role: 'user', parts }],
+              turnComplete: false,
+            },
+          })
+        );
+      }
+    }
   }
 
   private async startMic() {
@@ -215,12 +509,12 @@ export class GeminiLiveClient {
           this.lastSpeechAt = now;
         } else if (this.isSpeechActive && now - this.lastSpeechAt > 900) {
           this.isSpeechActive = false;
-          this.ws.send(JSON.stringify({ type: 'audio_end' }));
+          this.sendOutbound({ type: 'audio_end' });
         }
 
         const pcm16 = downsampleTo16k(floatData, this.inputCtx!.sampleRate);
         const base64 = arrayBufferToBase64(pcm16.buffer as ArrayBuffer);
-        this.ws.send(JSON.stringify({ type: 'audio', data: base64 }));
+        this.sendOutbound({ type: 'audio', data: base64 });
       };
 
       source.connect(this.processor);
@@ -294,9 +588,7 @@ export class GeminiLiveClient {
       }
       if (this.queuedAutoWakeTexts.length === 0) return;
       const combined = this.queuedAutoWakeTexts.splice(0, this.queuedAutoWakeTexts.length).join('\n');
-      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-        this.ws.send(JSON.stringify({ type: 'text', text: combined }));
-      }
+      this.sendOutbound({ type: 'text', text: combined });
     }, delay);
   }
 
@@ -337,14 +629,14 @@ export class GeminiLiveClient {
     this.muted = muted;
     if (muted && this.isSpeechActive && this.ws?.readyState === WebSocket.OPEN) {
       this.isSpeechActive = false;
-      this.ws.send(JSON.stringify({ type: 'audio_end' }));
+      this.sendOutbound({ type: 'audio_end' });
     }
   }
 
   sendScreenFrame(dataUrl: string) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
     const base64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
-    this.ws.send(JSON.stringify({ type: 'frame', data: base64 }));
+    this.sendOutbound({ type: 'frame', data: base64 });
   }
 
   sendTextTurn(text: string, options?: { waitForSpeechEnd?: boolean }) {
@@ -359,24 +651,22 @@ export class GeminiLiveClient {
       this.scheduleFlushAutoWake();
       return;
     }
-    this.ws.send(JSON.stringify({ type: 'text', text }));
+    this.sendOutbound({ type: 'text', text });
   }
 
   sendContextUpdate(payload: {
     contextText?: string;
     images?: Array<{ title: string; dataUrl: string }>;
   }) {
-    if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    this.ws.send(
-      JSON.stringify({
-        type: 'context_update',
-        contextText: payload.contextText,
-        images: payload.images,
-      })
-    );
+    this.sendOutbound({
+      type: 'context_update',
+      contextText: payload.contextText,
+      images: payload.images,
+    });
   }
 
   disconnect() {
+    this.isDisconnecting = true;
     if (this.flushTimer !== null) {
       window.clearTimeout(this.flushTimer);
       this.flushTimer = null;
