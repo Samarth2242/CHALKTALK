@@ -1,0 +1,140 @@
+@layer a2ui-reset, theme, base, components, utilities;
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-canvas: #F7F7F5;
+    --bg-card: #FFFFFF;
+    --bg-card-hover: #F0F3F8;
+    --border-hairline: #D4DCE8;
+    --ink-primary: #0D1520;
+    --ink-secondary: #334155;
+    --accent-blue: #5298FF;
+    --accent-coral: #FF5D22;
+    --accent-mint: #4ADE80;
+    --accent-lavender: #C084FC;
+    --accent-yellow: #FACC15;
+  }
+
+  body {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--ink-primary);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Space Grotesk', sans-serif;
+  }
+
+  code, pre, .font-mono {
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .a2ui-surface {
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--ink-primary);
+  }
+
+  .a2ui-surface button {
+    font-family: inherit;
+    appearance: none;
+  }
+}
+
+/* Custom thin editorial scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #CFCBC0;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #A9A59A;
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.7;
+  }
+  70% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.18);
+    opacity: 0;
+  }
+}
+
+.live-pulse-ring {
+  animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes svg-flow {
+  from {
+    stroke-dashoffset: 32;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes svg-bob {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-5px);
+  }
+}
+
+@keyframes svg-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes svg-pulse-soft {
+  0%, 100% {
+    opacity: 0.55;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+}
+
+.anim-flow {
+  stroke-dasharray: 8 8;
+  animation: svg-flow 1.2s linear infinite;
+}
+
+.anim-bob {
+  animation: svg-bob 2.4s ease-in-out infinite;
+}
+
+.anim-spin {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svg-spin 6s linear infinite;
+}
+
+.anim-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: svg-pulse-soft 2s ease-in-out infinite;
+}
+
+.anim-paused * {
+  animation-play-state: paused !important;
+}

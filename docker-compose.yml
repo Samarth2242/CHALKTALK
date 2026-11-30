@@ -1,0 +1,17 @@
+services:
+  atelier-live:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: atelier-live-classroom
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_LIVE_MODEL=${GEMINI_LIVE_MODEL:-gemini-3.8-live}
+      - GEMINI_FLASH_MODEL=${GEMINI_FLASH_MODEL:-gemini-3.8-flash}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_DECISION_MODEL=${OPENROUTER_DECISION_MODEL:-microsoft/microsoft-decision-1:free}
+      - APP_URL=${APP_URL:-http://localhost:3000}
+    restart: unless-stopped
