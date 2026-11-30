@@ -122,7 +122,7 @@ const AnimatedSvgDiagramComponent: React.FC<A2UIComponentProps<any>> = ({ node, 
       >
         {safeSvg ? (
           <div
-            className="w-full [&>svg]:w-full [&>svg]:h-auto [&>svg]:max-h-[260px]"
+            className="w-full [&>svg]:w-full [&>svg]:h-auto"
             dangerouslySetInnerHTML={{ __html: safeSvg }}
           />
         ) : (

@@ -1658,7 +1658,7 @@ export default function App() {
                     const col = idx % 2;
                     const row = Math.floor(idx / 2);
                     const defaultRight = 16 + col * 356;
-                    const defaultTop = 16 + row * 310;
+                    const defaultTop = 16 + row * 440;
                     return (
                       <div
                         key={surf.surfaceId}
@@ -1668,7 +1668,7 @@ export default function App() {
                           right: `${defaultRight}px`,
                           transform: `translate(${offset.x}px, ${offset.y}px)`,
                         }}
-                        className="pointer-events-auto absolute w-[320px] sm:w-[344px] max-w-[calc(100%-2rem)] max-h-[400px] overflow-y-auto rounded-xl shadow-md"
+                        className="pointer-events-auto absolute w-[320px] sm:w-[344px] max-w-[calc(100%-2rem)] rounded-xl shadow-md"
                       >
                         <A2UIArtifactRenderer
                           surface={surf}
