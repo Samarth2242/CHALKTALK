@@ -31,3 +31,6 @@ npm run dev
 ```
 - Frontend dev server: `http://localhost:5173` (proxies `/api` and `/ws` to `http://localhost:3000`)
 - Backend server: `http://localhost:3000`
+
+Thank you, Wispr Flow, for helping me build this.
+
