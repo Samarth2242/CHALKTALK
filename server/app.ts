@@ -2,10 +2,10 @@ import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
 import { GoogleGenAI } from '@google/genai';
-import { routeWithDecisionModel } from './services/decisionRouter.js';
-import { explainWithGeminiFlash } from './services/geminiFlashTutor.js';
-import { exploreYouTubeChapters, ingestYouTubeVideo } from './services/youtubeService.js';
-import { buildLiveSetupFrame } from './services/geminiLiveProxy.js';
+import { routeWithDecisionModel } from './services/decisionRouter';
+import { explainWithGeminiFlash } from './services/geminiFlashTutor';
+import { exploreYouTubeChapters, ingestYouTubeVideo } from './services/youtubeService';
+import { buildLiveSetupFrame } from './services/geminiLiveProxy';
 
 export function createApp() {
   const app = express();

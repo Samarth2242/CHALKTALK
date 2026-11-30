@@ -3,8 +3,8 @@ import express from 'express';
 import http from 'http';
 import path from 'path';
 import fs from 'fs';
-import { createApp } from './app.js';
-import { attachGeminiLiveProxy } from './services/geminiLiveProxy.js';
+import { createApp } from './app';
+import { attachGeminiLiveProxy } from './services/geminiLiveProxy';
 
 const app = createApp();
 

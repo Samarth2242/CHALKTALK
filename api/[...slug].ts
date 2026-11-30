@@ -1,4 +1,4 @@
-import { createApp } from '../server/app.js';
+import { createApp } from '../server/app';
 
 const app = createApp();
 

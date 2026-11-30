@@ -1,5 +1,7 @@
 # CHALKTALK — Interactive AI Study Studio
 
+**[Check out the app →](https://chacktalk.vercel.app/)**
+
 An editorial, live-meeting-style AI tutoring studio featuring live voice/vision mentoring, shared infinite-canvas drawing & highlighting over artifacts, drag-and-drop PDF/image/YouTube study modes, multi-chat sessions, and interactive **A2UI** + animated SVG learning visuals.
 
 ## Stack & Models

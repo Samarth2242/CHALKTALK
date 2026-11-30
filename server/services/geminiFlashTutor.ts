@@ -1,6 +1,6 @@
 import { GoogleGenAI } from '@google/genai';
-import type { DecisionRouteOutput } from './decisionRouter.js';
-import { ARTIFACT_AND_SVG_DESIGN_SKILL } from './artifactSkillGuide.js';
+import type { DecisionRouteOutput } from './decisionRouter';
+import { ARTIFACT_AND_SVG_DESIGN_SKILL } from './artifactSkillGuide';
 
 export interface UploadedImageSource {
   title: string;
